@@ -183,6 +183,48 @@ export function validatePinStrength(pin: string): { valid: boolean; errors: stri
 }
 
 /**
+ * Hash passphrase for PIN verification (not for encryption)
+ */
+export async function hashPassphrase(passphrase: string): Promise<string> {
+  try {
+    const encoder = new TextEncoder()
+    const data = encoder.encode(passphrase)
+    const hashBuffer = await crypto.subtle.digest('SHA-256', data)
+    const hashArray = Array.from(new Uint8Array(hashBuffer))
+    return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('')
+  } catch (error) {
+    console.error('[v0] Passphrase hashing failed:', error)
+    throw new Error('Failed to hash passphrase')
+  }
+}
+
+/**
+ * Verify passphrase against stored hash
+ */
+export async function verifyPassphrase(passphrase: string, storedHash: string): Promise<boolean> {
+  try {
+    const computedHash = await hashPassphrase(passphrase)
+    // Constant-time comparison
+    return constantTimeCompare(computedHash, storedHash)
+  } catch (error) {
+    console.error('[v0] Passphrase verification failed:', error)
+    return false
+  }
+}
+
+/**
+ * Constant-time string comparison to prevent timing attacks
+ */
+function constantTimeCompare(a: string, b: string): boolean {
+  if (a.length !== b.length) return false
+  let result = 0
+  for (let i = 0; i < a.length; i++) {
+    result |= a.charCodeAt(i) ^ b.charCodeAt(i)
+  }
+  return result === 0
+}
+
+/**
  * Secure localStorage clearing with zero-overwrite
  */
 export function secureLocalStorageClear(): void {

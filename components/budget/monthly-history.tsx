@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import {
   BarChart,
   Bar,
@@ -28,10 +29,14 @@ const formatCurrency = (value: number) =>
   `$${value.toLocaleString("en-US", { maximumFractionDigits: 0 })}`
 
 export function MonthlyHistory({ months }: MonthlyHistoryProps) {
+  const [visibleMonths, setVisibleMonths] = useState(12)
+
   if (months.length === 0) return null
 
-  // Show the last 12 months
-  const chartData = months.slice(-12).map((m) => ({
+  const maxVisibleMonths = Math.max(3, months.length)
+  
+  // Show the last N months based on slider
+  const chartData = months.slice(-visibleMonths).map((m) => ({
     month: m.month.length > 8 ? m.month.slice(0, 3) + " " + m.month.split(" ").pop() : m.month,
     Needs: m.needs,
     Wants: m.wants,
@@ -42,15 +47,34 @@ export function MonthlyHistory({ months }: MonthlyHistoryProps) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Monthly History</CardTitle>
-        <CardDescription>
-          Budget breakdown over the last {months.slice(-12).length} month{months.slice(-12).length !== 1 ? "s" : ""} with cumulative savings trend
-        </CardDescription>
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <CardTitle>Monthly History</CardTitle>
+            <CardDescription>
+              Budget breakdown over the last {chartData.length} month{chartData.length !== 1 ? "s" : ""} with cumulative savings trend
+            </CardDescription>
+          </div>
+          {months.length > 3 && (
+            <div className="flex items-center gap-3 min-w-[200px]">
+              <input
+                type="range"
+                min="3"
+                max={maxVisibleMonths}
+                value={visibleMonths}
+                onChange={(e) => setVisibleMonths(Number(e.target.value))}
+                className="flex-1 h-2 bg-secondary rounded-lg appearance-none cursor-pointer accent-primary"
+              />
+              <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">
+                {visibleMonths}/{maxVisibleMonths}
+              </span>
+            </div>
+          )}
+        </div>
       </CardHeader>
-      <CardContent>
-        <div className="h-[300px] w-full">
+      <CardContent className="w-full overflow-x-auto">
+        <div className="h-[300px] w-full min-w-[500px]">
           <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={chartData}>
+            <ComposedChart data={chartData} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
               <CartesianGrid
                 strokeDasharray="3 3"
                 stroke="var(--color-border)"

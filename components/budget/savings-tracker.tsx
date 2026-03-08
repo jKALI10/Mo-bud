@@ -1,11 +1,11 @@
 "use client"
 
 import { useState } from "react"
-import { TrendingUp, Plus, Trash2, Calendar } from "lucide-react"
+import { TrendingUp, Plus, Trash2, Check } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { MonthPicker } from "./month-picker"
 import type { MonthEntry } from "@/lib/budget-types"
 
 interface SavingsTrackerProps {
@@ -34,31 +34,50 @@ export function SavingsTracker({
   onLogMonth,
   onRemoveMonth,
 }: SavingsTrackerProps) {
-  const [monthLabel, setMonthLabel] = useState(() => {
-    const now = new Date()
-    return now.toLocaleDateString("en-US", { month: "long", year: "numeric" })
-  })
+  const [selectedMonth, setSelectedMonth] = useState(new Date())
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
 
   const totalAccumulated =
     months.length > 0 ? months[months.length - 1].totalSavings : 0
 
-  const handleLog = () => {
-    if (income <= 0 || !monthLabel.trim()) return
-    onLogMonth(monthLabel.trim())
-    // Advance to next month label
-    const parts = monthLabel.split(" ")
-    if (parts.length === 2) {
-      const monthNames = [
-        "January", "February", "March", "April", "May", "June",
-        "July", "August", "September", "October", "November", "December",
-      ]
-      const idx = monthNames.indexOf(parts[0])
-      if (idx !== -1) {
-        const nextIdx = (idx + 1) % 12
-        const nextYear = nextIdx === 0 ? parseInt(parts[1]) + 1 : parseInt(parts[1])
-        setMonthLabel(`${monthNames[nextIdx]} ${nextYear}`)
-      }
+  const toggleSelectEntry = (id: string) => {
+    const newSelected = new Set(selectedIds)
+    if (newSelected.has(id)) {
+      newSelected.delete(id)
+    } else {
+      newSelected.add(id)
     }
+    setSelectedIds(newSelected)
+  }
+
+  const selectAll = () => {
+    if (selectedIds.size === months.length) {
+      setSelectedIds(new Set())
+    } else {
+      setSelectedIds(new Set(months.map(m => m.id)))
+    }
+  }
+
+  const deleteSelected = () => {
+    selectedIds.forEach(id => onRemoveMonth(id))
+    setSelectedIds(new Set())
+  }
+
+  const handleLog = () => {
+    if (income <= 0) return
+    
+    // Format the selected month as "Month Year"
+    const monthLabel = selectedMonth.toLocaleDateString("en-US", { 
+      month: "long", 
+      year: "numeric" 
+    })
+    
+    onLogMonth(monthLabel)
+    
+    // Advance to next month
+    const nextMonth = new Date(selectedMonth)
+    nextMonth.setMonth(nextMonth.getMonth() + 1)
+    setSelectedMonth(nextMonth)
   }
 
   return (
@@ -89,18 +108,12 @@ export function SavingsTracker({
             )}
           </div>
 
-          {/* Log new month */}
+          {/* Log new month with calendar picker */}
           <div className="flex gap-2">
-            <div className="relative flex-1">
-              <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-              <Input
-                value={monthLabel}
-                onChange={(e) => setMonthLabel(e.target.value)}
-                placeholder="Month Year"
-                className="pl-9"
-                aria-label="Month label"
-              />
-            </div>
+            <MonthPicker 
+              selectedMonth={selectedMonth}
+              onMonthChange={setSelectedMonth}
+            />
             <Button
               onClick={handleLog}
               disabled={income <= 0}
@@ -113,40 +126,94 @@ export function SavingsTracker({
 
           {/* Month history */}
           {months.length > 0 && (
-            <ScrollArea className="max-h-[280px]">
-              <div className="flex flex-col gap-2">
-                {[...months].reverse().map((entry) => (
-                  <div
-                    key={entry.id}
-                    className="group flex items-center justify-between rounded-lg bg-secondary/50 px-3 py-2.5"
+            <div className="flex flex-col gap-3">
+              {selectedIds.size > 0 && (
+                <div className="flex gap-2 p-2 bg-destructive/10 rounded-lg border border-destructive/20">
+                  <span className="text-sm font-medium flex-1">
+                    {selectedIds.size} of {months.length} selected
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setSelectedIds(new Set())}
+                    className="h-6"
                   >
-                    <div className="flex flex-col gap-0.5">
-                      <span className="text-sm font-medium">{entry.month}</span>
-                      <span className="text-xs text-muted-foreground">
-                        Income: {formatCurrency(entry.income)} | Saved: {formatCurrency(entry.savings)}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <div className="flex flex-col items-end">
-                        <span className="text-xs text-muted-foreground">Running Total</span>
-                        <span className="text-sm font-bold text-savings">
-                          {formatCurrency(entry.totalSavings)}
+                    Clear
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={deleteSelected}
+                    className="h-6"
+                  >
+                    <Trash2 className="size-3.5 mr-1" />
+                    Delete Selected
+                  </Button>
+                </div>
+              )}
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={selectAll}
+                  className="flex-1"
+                >
+                  <Check className="size-3.5 mr-1" />
+                  {selectedIds.size === months.length && months.length > 0 ? "Deselect All" : "Select All"}
+                </Button>
+              </div>
+              <ScrollArea className="max-h-[240px]">
+                <div className="flex flex-col gap-2">
+                {[...months].reverse().map((entry) => {
+                  const isSelected = selectedIds.has(entry.id)
+                  return (
+                    <div
+                      key={entry.id}
+                      className={`group flex items-center gap-3 rounded-lg px-3 py-2.5 cursor-pointer transition-colors ${
+                        isSelected ? "bg-primary/10 border border-primary/30" : "bg-secondary/50 hover:bg-secondary/70"
+                      }`}
+                      onClick={() => toggleSelectEntry(entry.id)}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => toggleSelectEntry(entry.id)}
+                        className="size-4 rounded cursor-pointer"
+                        aria-label={`Select ${entry.month}`}
+                      />
+                      <div className="flex flex-col gap-0.5 flex-1">
+                        <span className="text-sm font-medium">{entry.month}</span>
+                        <span className="text-xs text-muted-foreground">
+                          Income: {formatCurrency(entry.income)} | Saved: {formatCurrency(entry.savings)}
                         </span>
                       </div>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-7 opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground hover:text-destructive"
-                        onClick={() => onRemoveMonth(entry.id)}
-                        aria-label={`Remove ${entry.month}`}
-                      >
-                        <Trash2 className="size-3.5" />
-                      </Button>
+                      <div className="flex items-center gap-3">
+                        <div className="flex flex-col items-end">
+                          <span className="text-xs text-muted-foreground">Running Total</span>
+                          <span className="text-sm font-bold text-savings">
+                            {formatCurrency(entry.totalSavings)}
+                          </span>
+                        </div>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="size-7 opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground hover:text-destructive"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            onRemoveMonth(entry.id)
+                            selectedIds.delete(entry.id)
+                          }}
+                          aria-label={`Remove ${entry.month}`}
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
-            </ScrollArea>
+                  )
+                })}
+                </div>
+              </ScrollArea>
+            </div>
           )}
 
           {months.length === 0 && (
